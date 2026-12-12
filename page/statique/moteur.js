@@ -92,6 +92,7 @@ self.onmessage = async (ev) => {
   }
   if (m.type === "appel") {
     try {
+      if (!pret) throw new Error("Le serveur Python n'est pas chargé. Rechargez la page.");
       const appeler = await pret;
       const resultat = appeler(m.nom, JSON.stringify(m.arguments || {}));
       self.postMessage({ type: "resultat", id: m.id, ok: true, contenu: resultat });
