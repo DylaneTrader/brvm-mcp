@@ -69,13 +69,14 @@ def collecter() -> dict:
     noms = brvm.societes()
     if "ticker" in noms:
         noms = noms.set_index("ticker")
+    cotees = noms[noms["cotee"].fillna(True).astype(bool)] if "cotee" in noms else noms
     indices = {}
     for code, _ in INDICES:
         r = S.indice(code, debut=str((fin - pd.DateOffset(years=1, days=10)).date()), max_lignes=400)
         df = pd.DataFrame(r["lignes"], columns=r["colonnes"]).set_index("date")
         df.index = pd.to_datetime(df.index)
         indices[code] = df
-    grandes = (noms["capitalisation_fcfa"].dropna().sort_values(ascending=False).head(6).index.tolist())
+    grandes = (cotees["capitalisation_fcfa"].dropna().sort_values(ascending=False).head(6).index.tolist())
     return {
         "derniere_seance": seance,
         "indices": indices,
@@ -84,6 +85,8 @@ def collecter() -> dict:
         "appel_comparer": {"tickers": grandes, "debut": debut_1a},
         "debut_an": debut_an,
         "noms": noms["nom"].to_dict(),
+        "nb_cotees": len(cotees),
+        "capitalisations": cotees["capitalisation_fcfa"].to_dict(),
     }
 
 
@@ -199,19 +202,28 @@ def _palmares(c: dict) -> str:
     tout = list(pal["hausses_pct"].values()) + list(pal["baisses_pct"].values())
     m = max((abs(v) for v in tout if v is not None), default=1) or 1
 
-    def liste(d: dict) -> str:
+    def liste(d: dict, vide: str) -> str:
+        if not d:
+            return f'<li class="vide">{vide}</li>'
         return "".join(
             f'<li><span class="nom">{_x(noms.get(t, t))}<small>{t.split(".")[0]}</small></span>'
             f'<span class="barre {_classe(v)}"><i style="width:{abs(v) / m * 100:.0f}%"></i></span>{_var(v, 1)}</li>'
             for t, v in d.items())
-    return (f'<h4>Plus fortes hausses</h4><ol class="palmares">{liste(pal["hausses_pct"])}</ol>'
-            f'<h4>Plus fortes baisses</h4><ol class="palmares">{liste(pal["baisses_pct"])}</ol>')
+    return (f'<h4>Plus fortes hausses</h4><ol class="palmares">'
+            f'{liste(pal["hausses_pct"], "Aucun titre en hausse sur la période.")}</ol>'
+            f'<h4>Plus fortes baisses</h4><ol class="palmares">'
+            f'{liste(pal["baisses_pct"], "Aucun titre en baisse sur la période.")}</ol>')
+
+
+def _milliards(x) -> str:
+    return "n.d." if x is None or pd.isna(x) else f"{_fr(x / 1e9, 0)} Mds"
 
 
 def _comparer(c: dict) -> str:
-    noms = c["noms"]
+    noms, capi = c["noms"], c["capitalisations"]
     return "".join(
         f'<tr><th scope="row">{_x(noms.get(m["ticker"], m["ticker"]))}<small>{m["ticker"].split(".")[0]}</small></th>'
+        f'<td>{_milliards(capi.get(m["ticker"]))}</td>'
         f'<td>{_var(m["rendement_total_pct"], 1)}</td>'
         f'<td>{_fr(m["volatilite_annualisee_pct"], 1)} %</td><td>{_fr(m["sharpe"])}</td>'
         f'<td>{_fr(m["var_95_1j_pct"])} %</td><td class="baisse">{_fr(m["perte_max_pct"], 1)} %</td>'
@@ -250,7 +262,7 @@ def page(c: dict, outils: list[dict], paquets: list[str]) -> str:
     remplacements = {
         "DATE": f"{fin:%d/%m/%Y}",
         "STATUT": statut,
-        "NB_SOCIETES": str(len(c["noms"])),
+        "NB_SOCIETES": str(c["nb_cotees"]),
         "CARTES_INDICES": _cartes_indices(c),
         "COURBE": _svg_courbe(c["indices"]["BRVMC"]["cloture"], "aire-brvmc"),
         "RESUME": _resume(c["indices"]["BRVMC"]["cloture"]),

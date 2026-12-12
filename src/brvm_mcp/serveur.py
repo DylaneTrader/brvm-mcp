@@ -163,14 +163,19 @@ def comparer(tickers: list[str], debut: str | None = None, reference: str = "BRV
 
 @serveur.tool()
 def palmares(seances: int = 20, nombre: int = 5) -> dict:
-    """Plus fortes hausses et baisses de la cote sur les `seances` dernières séances de la place."""
+    """Plus fortes hausses et baisses de la cote sur les `seances` dernières séances de la place.
+
+    Seuls les titres en hausse figurent dans `hausses_pct`, et seuls les titres en baisse dans
+    `baisses_pct` : une liste peut donc compter moins de `nombre` titres, voire être vide."""
     pan = brvm.panneau("cloture")
     pan = pan.tail(seances + 1)
     debut = pan.ffill().iloc[0]
     fin = pan.ffill().iloc[-1]
     var = ((fin / debut - 1) * 100).dropna().round(2).sort_values()
+    hausses = var[var > 0].tail(nombre)[::-1]
+    baisses = var[var < 0].head(nombre)
     return {"du": str(pan.index[0].date()), "au": str(pan.index[-1].date()),
-            "hausses_pct": var.tail(nombre)[::-1].to_dict(), "baisses_pct": var.head(nombre).to_dict()}
+            "hausses_pct": hausses.to_dict(), "baisses_pct": baisses.to_dict()}
 
 
 @serveur.tool()
